@@ -11,7 +11,10 @@ RSpec.describe Things3Mcp::Http::McpEndpoint do
   let(:tmpdir) { Dir.mktmpdir }
   let(:things) { FakeThings.new(tmpdir) }
   let(:timeout) { 10 }
-  let(:app) { described_class.new(things.native(timeout: timeout), allowed_hosts: ['mac.example.ts.net']) }
+  let(:read_only) { false }
+  let(:app) do
+    described_class.new(things.native(timeout: timeout), allowed_hosts: ['mac.example.ts.net'], read_only: read_only)
+  end
 
   after { FileUtils.rm_rf(tmpdir) }
 
@@ -52,6 +55,17 @@ RSpec.describe Things3Mcp::Http::McpEndpoint do
   it 'does not send a call to a hidden tool' do
     expect(call_tool('SetSettings')['error']['message']).to be_a(String)
     expect(things.calls).to be_empty
+  end
+
+  context 'when read-only' do
+    let(:read_only) { true }
+
+    it 'lists only the tools that Things marks as read-only, and does not send calls to the others' do
+      expect(listed_tools.keys).to eq(['FindItems'])
+      expect(call_tool('DeleteItems')['error']['message']).to be_a(String)
+      expect(things.calls).to be_empty
+      expect(call_tool('FindItems')['result']).to include('isError' => false)
+    end
   end
 
   it 'passes on errors from Things' do

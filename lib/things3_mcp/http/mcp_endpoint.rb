@@ -8,8 +8,9 @@ module Things3Mcp
     # Serves MCP over Streamable HTTP. Reads the tool list from Things on the
     # first request, and again after a Things update.
     class McpEndpoint
-      def initialize(native, allowed_hosts:)
+      def initialize(native, allowed_hosts:, read_only: false)
         @native = native
+        @read_only = read_only
         @allowed_hosts = allowed_hosts
         @lock = Mutex.new
       end
@@ -34,7 +35,7 @@ module Things3Mcp
 
       def build_transport
         MCP::Server::Transports::StreamableHTTPTransport.new(
-          Server.build(@native),
+          Server.build(@native, read_only: @read_only),
           stateless: true,
           allowed_hosts: @allowed_hosts
         )

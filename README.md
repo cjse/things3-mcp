@@ -60,6 +60,11 @@ commands that manage the server.
   before they call it, but this server does not ask. Don't choose "Always allow"
   for it.
 - The to-dos that a client reads are sent to that AI service.
+- A to-do can hold text that someone else wrote, for example from an email, and
+  that text can try to make the AI do something. Let your client ask before it
+  changes or deletes anything.
+- To let clients read but not change anything, set `MCP_READ_ONLY=true` in `.env`
+  and run `bin/restart`.
 - OAuth sign-in only accepts claude.ai and clients on your own computer, such as
   Claude Code.
 - The server listens on `127.0.0.1` only. The tunnel handles HTTPS.
@@ -81,6 +86,8 @@ The tools, their schemas, and their results come from Things.
 The other native tools are hidden, and calls to them are rejected. They control
 windows, selection, and settings on the Mac.
 
+With `MCP_READ_ONLY=true`, only `FindItems` and `GetListContents` are available.
+
 ## Updating
 
 On the Mac that runs the server, from the checkout:
@@ -92,6 +99,8 @@ bin/check     # makes a real call to Things through the server
 ```
 
 ## Development
+
+Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ```bash
 bundle install
