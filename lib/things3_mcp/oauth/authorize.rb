@@ -25,7 +25,7 @@ module Things3Mcp
       def call(env)
         request = Rack::Request.new(env)
         params = request.params.slice(*PASSTHROUGH)
-        return html(400, page_error('Malformed parameters')) unless params.values.all?(String)
+        return html(400, page_error('Malformed parameters')) unless well_formed?(params)
 
         client = @store.client(params['client_id'])
         return html(400, page_error('Unknown client. Remove the connector in your app and add it again.')) unless client
@@ -34,7 +34,7 @@ module Things3Mcp
         problem = validate(params)
         return redirect_error(params, problem) if problem
 
-        return sign_in(params, client, request.params['password']) if request.post?
+        return sign_in(params, client, request.POST['password']) if request.post?
 
         html(200, render(params, client))
       end

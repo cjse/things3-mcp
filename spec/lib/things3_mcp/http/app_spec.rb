@@ -23,8 +23,10 @@ RSpec.describe Things3Mcp::Http::App do
 
   after { FileUtils.rm_rf(tmpdir) }
 
+  def store_path = File.join(tmpdir, 'oauth.json')
+
   def open_store(password: self.password)
-    Things3Mcp::Oauth::Store.new(File.join(tmpdir, 'oauth.json'), password: password)
+    Things3Mcp::Oauth::Store.new(store_path, password: password)
   end
 
   def register(client_name: 'Claude')
@@ -235,6 +237,18 @@ RSpec.describe Things3Mcp::Http::App do
       expect(exchange(client_id, code, code_verifier: 'b' * 50)['error']).to eq('invalid_grant')
     end
 
+    it 'rejects a code from another client or for another redirect URI' do
+      client_id = register['client_id']
+      issue = lambda do
+        authorize(client_id)
+        URI.decode_www_form(URI(last_response.headers['location']).query).to_h['code']
+      end
+      expect(exchange(register['client_id'], issue.call)['error']).to eq('invalid_grant')
+      post '/token', { grant_type: 'authorization_code', code: issue.call, client_id: client_id,
+                       redirect_uri: 'http://localhost:1/callback', code_verifier: verifier }
+      expect(JSON.parse(last_response.body)['error']).to eq('invalid_grant')
+    end
+
     it 'survives a restart because tokens are persisted as hashes' do
       client_id = register['client_id']
       authorize(client_id)
@@ -249,46 +263,73 @@ RSpec.describe Things3Mcp::Http::App do
   end
 
   describe 'ending sessions' do
-    it 'signs a client out when an old refresh token comes back later' do
+    it 'refuses a used refresh token but keeps the session, because Claude Code processes share one credential' do
       client_id = register['client_id']
       first = sign_in(client_id)
       second = refresh(client_id, first['refresh_token'])
-      other = sign_in
-
-      later = Time.now + Things3Mcp::Oauth::Store::REUSE_GRACE + 1
-      allow(Time).to receive(:now).and_return(later)
-      expect(refresh(client_id, first['refresh_token'])['error']).to eq('invalid_grant')
-
-      expect(refresh(client_id, second['refresh_token'])['error']).to eq('invalid_grant')
-      mcp_call(second['access_token'])
-      expect(last_response.status).to eq(401)
-      mcp_call(other['access_token'])
-      expect(last_response.status).to eq(200)
-    end
-
-    it 'keeps a client signed in when two of its processes refresh at the same time' do
-      client_id = register['client_id']
-      first = sign_in(client_id)
-      second = refresh(client_id, first['refresh_token'])
+      allow(Time).to receive(:now).and_return(Time.now + 600)
       expect(refresh(client_id, first['refresh_token'])['error']).to eq('invalid_grant')
       expect(refresh(client_id, second['refresh_token'])).to include('access_token')
     end
 
-    it 'signs everyone out when the password changes, but keeps their registration' do
+    it 'ends access tokens after an hour and refresh tokens after 30 days' do
       client_id = register['client_id']
-      access = sign_in(client_id)['access_token']
-      changed = open_store(password: 'another long password')
-      expect(changed.access_token(access)).to be_nil
-      expect(changed.client(client_id)).not_to be_nil
-      expect(open_store.access_token(access)).to be_nil
+      tokens = sign_in(client_id)
+      start = Time.now
+      allow(Time).to receive(:now).and_return(start + (60 * 60) + 1)
+      mcp_call(tokens['access_token'])
+      expect(last_response.status).to eq(401)
+      tokens = refresh(client_id, tokens['refresh_token'])
+      expect(tokens).to include('access_token')
+      allow(Time).to receive(:now).and_return(start + (31 * 24 * 60 * 60))
+      expect(refresh(client_id, tokens['refresh_token'])['error']).to eq('invalid_grant')
     end
 
-    it 'keeps sessions from a file that does not record the password' do
-      access = sign_in['access_token']
-      path = File.join(tmpdir, 'oauth.json')
-      File.write(path, JSON.generate(JSON.parse(File.read(path)).except('password_digest')))
-      expect(open_store.access_token(access)).not_to be_nil
-      expect(open_store(password: 'another long password').access_token(access)).to be_nil
+    it 'refuses a refresh token from another client without using it up' do
+      client_id = register['client_id']
+      refresh_token = sign_in(client_id)['refresh_token']
+      expect(refresh(register['client_id'], refresh_token)['error']).to eq('invalid_grant')
+      expect(refresh(client_id, refresh_token)).to include('access_token')
+    end
+
+    it 'signs everyone out when the password changes, but keeps their registration' do
+      client_id = register['client_id']
+      tokens = sign_in(client_id)
+      authorize(client_id)
+      code = URI.decode_www_form(URI(last_response.headers['location']).query).to_h['code']
+      changed = open_store(password: 'another long password')
+      expect(changed.access_token(tokens['access_token'])).to be_nil
+      expect(changed.refresh(tokens['refresh_token'])).to be_nil
+      expect(changed.consume_code(code)).to be_nil
+      expect(changed.client(client_id)).not_to be_nil
+    end
+
+    it 'ends sessions from a file that does not record the password' do
+      client_id = register['client_id']
+      access = sign_in(client_id)['access_token']
+      File.write(store_path, JSON.generate(JSON.parse(File.read(store_path)).except('password_digest')))
+      expect(open_store.access_token(access)).to be_nil
+      expect(open_store.client(client_id)).not_to be_nil
+    end
+  end
+
+  describe 'problems with the state file' do
+    it 'sets an unreadable file aside and starts without it' do
+      ['{"clients":', '', 'null', '[]'].each do |content|
+        File.write(store_path, content)
+        expect { open_store }.to output(/oauth\.json\.broken/).to_stderr
+        expect(File.read("#{store_path}.broken")).to eq(content)
+      end
+    end
+
+    it 'keeps a client signed in when a refresh cannot be saved' do
+      client_id = register['client_id']
+      refresh_token = sign_in(client_id)['refresh_token']
+      allow(File).to receive(:rename).and_raise(Errno::ENOSPC)
+      expect { refresh(client_id, refresh_token) }.to raise_error(Errno::ENOSPC)
+
+      allow(File).to receive(:rename).and_call_original
+      expect(refresh(client_id, refresh_token)).to include('access_token')
     end
   end
 
@@ -305,6 +346,20 @@ RSpec.describe Things3Mcp::Http::App do
       get '/authorize', client_id: register['client_id'], redirect_uri: redirect_uri, response_type: 'code',
                         code_challenge: ['x'], code_challenge_method: 'S256'
       expect(last_response.status).to eq(400)
+    end
+
+    it 'answers 400 for text that is not UTF-8' do
+      get "/authorize?client_id=#{register['client_id']}&redirect_uri=#{URI.encode_www_form_component(redirect_uri)}" \
+          '&response_type=code&code_challenge_method=S256&code_challenge=%ff%fe'
+      expect(last_response.status).to eq(400)
+    end
+
+    it 'does not read the password from the URL, which can end up in logs' do
+      post "/authorize?password=#{URI.encode_www_form_component(password)}", {
+        client_id: register['client_id'], redirect_uri: redirect_uri, response_type: 'code',
+        code_challenge: challenge, code_challenge_method: 'S256'
+      }
+      expect(last_response.status).to eq(401)
     end
 
     it 'answers 404 for an unknown path' do
@@ -356,6 +411,8 @@ RSpec.describe Things3Mcp::Http::App do
 
     it 'accepts plain http only on this computer' do
       expect { config_with(public_url: 'http://things.example.com') }.to raise_error(ArgumentError, /https/)
+      expect { config_with(public_url: 'https://exa mple') }.to raise_error(ArgumentError, /MCP_PUBLIC_URL/)
+      expect { config_with(public_url: 'https://') }.to raise_error(ArgumentError, /MCP_PUBLIC_URL/)
       expect(config_with(public_url: 'http://127.0.0.1:9292').host).to eq('127.0.0.1')
       expect(config_with(public_url: 'http://localhost:9292/').public_url).to eq('http://localhost:9292')
     end

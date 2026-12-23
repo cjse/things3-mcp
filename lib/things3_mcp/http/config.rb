@@ -42,10 +42,13 @@ module Things3Mcp
       private
 
       def check_public_url
+        raise ArgumentError, 'MCP_PUBLIC_URL is not a valid URL' if blank?(host)
         return if public_url.start_with?('https://')
         return if public_url.start_with?('http://') && LOOPBACK_HOSTS.include?(host)
 
         raise ArgumentError, 'MCP_PUBLIC_URL must start with https://. Plain http only works for localhost.'
+      rescue URI::InvalidURIError
+        raise ArgumentError, 'MCP_PUBLIC_URL is not a valid URL'
       end
 
       def check_secret(name, value)

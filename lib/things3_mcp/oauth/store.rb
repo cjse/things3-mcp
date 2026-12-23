@@ -14,7 +14,6 @@ module Things3Mcp
       CODE_TTL = 5 * 60
       ACCESS_TTL = 60 * 60
       REFRESH_TTL = 30 * 24 * 60 * 60
-      REUSE_GRACE = 60
       SESSION_TABLES = %w[codes access_tokens refresh_tokens].freeze
 
       # Anyone can register a client. Until someone signs in with it, it only
@@ -49,8 +48,8 @@ module Things3Mcp
       def issue_code(client_id:, redirect_uri:, code_challenge:)
         code = SecureRandom.urlsafe_base64(32)
         write do |d|
-          pending = @pending_clients.delete(client_id)
-          d['clients'][client_id] = pending if pending
+          pending = @pending_clients[client_id]
+          d['clients'][client_id] ||= pending if pending
           d['codes'][digest(code)] = {
             'client_id' => client_id, 'redirect_uri' => redirect_uri, 'code_challenge' => code_challenge,
             'expires_at' => now + CODE_TTL
@@ -68,40 +67,28 @@ module Things3Mcp
 
       # -- tokens ----------------------------------------------------------------
 
-      # A session is one sign-in and all the tokens that follow from it.
-      def issue_tokens(client_id:, session: SecureRandom.uuid)
-        access = SecureRandom.urlsafe_base64(32)
-        refresh = SecureRandom.urlsafe_base64(32)
-        write do |d|
-          record = { 'client_id' => client_id, 'session' => session }
-          d['access_tokens'][digest(access)] = record.merge('expires_at' => now + ACCESS_TTL)
-          d['refresh_tokens'][digest(refresh)] = record.merge('expires_at' => now + REFRESH_TTL)
-        end
-        { access_token: access, refresh_token: refresh, expires_in: ACCESS_TTL }
+      def issue_tokens(client_id)
+        write { |d| add_tokens(d, client_id) }
       end
 
       def access_token(token)
         read { |d| live(d['access_tokens'][digest(token)]) }
       end
 
-      # Returns the token's record once, then nil. A used token that comes back
-      # was probably copied, so it ends its session. Within the grace period it
-      # doesn't, because two processes of one client can refresh at the same time.
-      def consume_refresh_token(token)
+      # Returns new tokens for a refresh token once, then nil. A used token that
+      # comes back doesn't end the session that followed from it, although OAuth
+      # 2.1 suggests that. Claude Code processes share one credential, and one of
+      # them can hold on to an old refresh token for days.
+      def refresh(token, client_id: nil)
         return unless known?('refresh_tokens', token)
 
         write do |d|
           record = live(d['refresh_tokens'][digest(token)])
           next unless record
+          next if client_id && client_id != record['client_id']
 
-          if record['used_at']
-            end_session(d, record['session']) if now - record['used_at'] > REUSE_GRACE
-            next
-          end
-
-          record['session'] ||= SecureRandom.uuid
-          record['used_at'] = now
-          record
+          d['refresh_tokens'].delete(digest(token))
+          add_tokens(d, record['client_id'])
         end
       end
 
@@ -111,13 +98,24 @@ module Things3Mcp
         @lock.synchronize { yield @data }
       end
 
+      # Changes a copy, so a failed save leaves memory and disk as they were.
       def write
         @lock.synchronize do
-          result = yield @data
-          prune
-          save
+          changed = Marshal.load(Marshal.dump(@data))
+          result = yield changed
+          prune(changed)
+          save(changed)
+          @data = changed
           result
         end
+      end
+
+      def add_tokens(data, client_id)
+        access = SecureRandom.urlsafe_base64(32)
+        refresh = SecureRandom.urlsafe_base64(32)
+        data['access_tokens'][digest(access)] = { 'client_id' => client_id, 'expires_at' => now + ACCESS_TTL }
+        data['refresh_tokens'][digest(refresh)] = { 'client_id' => client_id, 'expires_at' => now + REFRESH_TTL }
+        { access_token: access, refresh_token: refresh, expires_in: ACCESS_TTL }
       end
 
       # Keeps requests with made-up secrets from writing to disk.
@@ -129,27 +127,20 @@ module Things3Mcp
         record if record && record['expires_at'].to_i > now
       end
 
-      def prune
+      def prune(data)
         SESSION_TABLES.each do |table|
-          @data[table].delete_if { |_, r| r['expires_at'].to_i <= now }
+          data[table].delete_if { |_, r| r['expires_at'].to_i <= now }
         end
       end
 
-      def end_session(data, session)
-        %w[access_tokens refresh_tokens].each do |table|
-          data[table].delete_if { |_, r| r['session'] == session }
-        end
-      end
-
-      # A file from before an upgrade can lack the digest. Its sessions belong to
-      # the current password.
       def end_sessions_if_password_changed(password)
-        recorded = @data['password_digest']
-        return if recorded && recorded == password_digest(password, recorded.split(':').first)
+        recorded = @data['password_digest'].to_s
+        return if recorded == password_digest(password, recorded.split(':').first.to_s)
 
-        SESSION_TABLES.each { |table| @data[table].clear } if recorded
-        @data['password_digest'] = password_digest(password, SecureRandom.hex(16))
-        save
+        write do |d|
+          SESSION_TABLES.each { |table| d[table].clear }
+          d['password_digest'] = password_digest(password, SecureRandom.hex(16))
+        end
       end
 
       def password_digest(password, salt)
@@ -172,15 +163,24 @@ module Things3Mcp
       def load
         return empty unless File.exist?(@path)
 
-        empty.merge(JSON.parse(File.read(@path)))
-      rescue JSON::ParserError
+        data = JSON.parse(File.read(@path))
+        raise TypeError unless data.is_a?(Hash)
+
+        empty.merge(data)
+      rescue JSON::ParserError, TypeError
+        broken = "#{@path}.broken"
+        File.rename(@path, broken)
+        $stderr.puts "[things3-mcp] Could not read #{@path}. Moved it to #{broken}. Every client has to connect again."
         empty
       end
 
-      def save
+      def save(data)
         FileUtils.mkdir_p(File.dirname(@path))
         tmp = "#{@path}.tmp"
-        File.write(tmp, JSON.pretty_generate(@data), perm: 0o600)
+        File.open(tmp, 'w', 0o600) do |file|
+          file.write(JSON.pretty_generate(data))
+          file.fsync
+        end
         File.rename(tmp, @path)
       end
     end

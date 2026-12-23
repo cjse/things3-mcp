@@ -15,6 +15,11 @@ module Things3Mcp
         'referrer-policy' => 'no-referrer'
       }.merge(NO_STORE).freeze
 
+      # Parameters like a[]=x arrive as arrays, and %ff as invalid text.
+      def well_formed?(params)
+        params.values.all? { |value| value.is_a?(String) && value.valid_encoding? }
+      end
+
       def json(status, body, headers = {})
         [status, { 'content-type' => 'application/json' }.merge(NO_STORE).merge(headers), [JSON.generate(body)]]
       end
