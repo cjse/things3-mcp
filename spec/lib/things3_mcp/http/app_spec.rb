@@ -409,6 +409,14 @@ RSpec.describe Things3Mcp::Http::App do
       expect(config_with(auth_token: '').auth_token).to be_nil
     end
 
+    it 'refuses to guess what an unclear read-only setting means' do
+      expect(config_with.read_only).to be(false)
+      expect(config_with(read_only: '').read_only).to be(false)
+      expect(config_with(read_only: 'false').read_only).to be(false)
+      expect(config_with(read_only: 'True').read_only).to be(true)
+      expect { config_with(read_only: 'ture') }.to raise_error(ArgumentError, /MCP_READ_ONLY/)
+    end
+
     it 'accepts plain http only on this computer' do
       expect { config_with(public_url: 'http://things.example.com') }.to raise_error(ArgumentError, /https/)
       expect { config_with(public_url: 'https://exa mple') }.to raise_error(ArgumentError, /MCP_PUBLIC_URL/)

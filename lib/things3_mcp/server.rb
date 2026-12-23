@@ -23,9 +23,10 @@ module Things3Mcp
 
     module_function
 
-    def build(native)
+    def build(native, read_only: false)
       description = native.describe
       exposed = description.tools.select { |tool| EXPOSED_TOOLS.include?(tool.name) }
+      exposed.select! { |tool| tool.annotations.to_h['readOnlyHint'] == true } if read_only
 
       MCP::Server.new(
         name: 'things3-mcp',

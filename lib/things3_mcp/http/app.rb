@@ -19,7 +19,7 @@ module Things3Mcp
 
       def build(config: Config.from_env, store: nil, native: NativeServer.new)
         store ||= Oauth::Store.new(File.join(config.data_dir, 'oauth.json'), password: config.login_password)
-        mcp = McpEndpoint.new(native, allowed_hosts: [config.host])
+        mcp = McpEndpoint.new(native, allowed_hosts: [config.host], read_only: config.read_only)
 
         Rack::Builder.new do
           map('/.well-known') { run Oauth::Metadata.new(config) }
