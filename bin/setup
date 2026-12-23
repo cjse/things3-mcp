@@ -4,8 +4,7 @@
 #   bin/setup [--public-url https://things.example.com] [--no-start]
 #
 # Installs gems, writes .env with fresh secrets if it is missing, installs the
-# agent, starts it, and makes one AppleScript call so macOS shows the Automation
-# prompt for Things while you are on screen. Safe to run again.
+# agent, starts it, and makes one call to Things. Safe to run again.
 source "$(dirname "$0")/lib.sh"
 
 public_url_arg=""
@@ -22,7 +21,7 @@ done
 cd "$ROOT"
 
 say "Checking Things"
-[ -d /Applications/Things3.app ] || echo "warning: /Applications/Things3.app not found; the server starts but every tool call fails"
+[ -x "$THINGSCLI" ] || echo "warning: $THINGSCLI not found; the server starts but every tool call fails until Things 3.26 or later is installed"
 
 say "Installing Ruby and gems"
 install_dependencies
@@ -67,7 +66,7 @@ fi
 
 bin/start
 
-say "Making the first AppleScript call (click Allow on the Automation prompt if it appears)"
+say "Making the first call to Things"
 bin/check || echo "Fix the problem above, then run bin/check again."
 
 cat <<EOF

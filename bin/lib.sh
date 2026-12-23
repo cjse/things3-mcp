@@ -7,6 +7,7 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 SERVICE="gui/$(id -u)/$LABEL"
 ENV_FILE="$ROOT/.env"
 LOG_FILE="$ROOT/log/http.log"
+THINGSCLI="/Applications/Things3.app/Contents/MacOS/thingscli"
 
 # The agent and these scripts find Ruby the same way: version-manager shims first.
 export PATH="$HOME/.local/share/mise/shims:$HOME/.rbenv/shims:/opt/homebrew/bin:/usr/local/bin:$PATH"

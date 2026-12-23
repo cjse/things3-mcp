@@ -1,10 +1,9 @@
 # Things3 MCP Server
 
-A Model Context Protocol (MCP) server for Things 3 on macOS. It drives Things
-through AppleScript, the official automation interface, so it cannot corrupt
-your Things Cloud sync history. Run it locally over stdio, or on an always-on
-Mac behind a Cloudflare Tunnel with OAuth 2.1 so claude.ai and the Claude
-mobile app can use it too.
+Reach the MCP server that ships with Things 3 from claude.ai, the Claude mobile
+app, and other remote clients. Things' own server only talks to apps on the same
+Mac. This project runs on an always-on Mac, adds HTTP and OAuth 2.1, and passes
+tool calls through to Things.
 
 Built with the official [`mcp`](https://github.com/modelcontextprotocol/ruby-sdk)
 Ruby gem. Started from [things3-mcp-ruby](https://github.com/mattsafaii/things3-mcp-ruby)
@@ -12,49 +11,40 @@ by mattsafaii.
 
 ## Tools
 
-Every tool returns structured JSON plus a short text summary. Tasks, projects,
-areas, and tags can be addressed by id or by exact name.
+The tools, their schemas, and their results come from Things. See
+[Using AI Apps with Things](https://culturedcode.com/things/support/articles/8842121/).
 
 | Tool | What it does |
 |---|---|
-| `get_tasks` | List tasks by built-in list (inbox, today, tomorrow, anytime, upcoming, someday, logbook, trash, all), project, area, tag, name search, or status |
-| `get_task` | One task with all fields |
-| `add_task` | Create a task with notes, project or area, list, tags, deadline, and start date |
-| `update_task` | Change title, notes, project, area, list, tags, dates, or status |
-| `complete_task` | Mark a task completed |
-| `delete_task` | Move a task to the Trash |
-| `move_task` | Move a task to a project, an area, or a built-in list |
-| `get_projects` | List projects by area, status, tag, or name search |
-| `get_project` | One project with its open tasks |
-| `add_project`, `update_project`, `delete_project` | Manage projects |
-| `get_areas`, `add_area`, `update_area`, `delete_area` | Manage areas |
-| `get_tags`, `add_tag`, `update_tag`, `delete_tag` | Manage tags, including parent tags |
+| `FindItems` | Find to-dos, projects, headings, areas, and tags |
+| `GetListContents` | Read a built-in list, project, area, or tag |
+| `CreateOrUpdateItems` | Create and change items, including checklists, and move them to the Trash |
+| `ReorderItems` | Change the order of items |
+| `DuplicateItems` | Duplicate to-dos, projects, and headings |
+| `CreateNextCopiesOfRepeatingItems` | Create the next copy of a repeating to-do or project |
+| `DeleteItems` | Delete items permanently. This cannot be undone |
 
-Dates accept natural language ("tomorrow", "next friday", "in 2 weeks") or
-`YYYY-MM-DD`. A start date also accepts `someday`, `anytime`, and `none`.
+`DeleteItems` is marked as destructive, so clients can ask before they call it.
+This server does not ask.
 
-### Limits of the AppleScript interface
-
-- Checklist items and headings are not readable or writable.
-- A deadline cannot be cleared once set. A project cannot be removed from its area.
-- The Mac must have a logged-in GUI session. Things opens on demand.
+The other native tools are hidden, and calls to them are rejected. They control
+windows, selection, and settings on the Mac.
 
 ## Requirements
 
-- macOS with Things 3
+- macOS with Things 3.26 or later, and a logged-in GUI session. Things opens on
+  demand.
 - Ruby 4.0.10 (`.ruby-version`), Bundler
 
 ```bash
 bundle install
 ```
 
-## Local use over stdio
+On the Mac itself, clients can use Things' server directly:
 
 ```bash
-claude mcp add things -- /path/to/things3-mcp/bin/things3-mcp-stdio
+claude mcp add things -- /Applications/Things3.app/Contents/MacOS/thingscli mcp
 ```
-
-Or point any MCP client at `bin/things3-mcp-stdio`.
 
 ## Remote use over HTTP
 
@@ -92,17 +82,15 @@ bin/check     # makes a real call to Things through the server
 
 ```bash
 bundle exec rspec
-THINGS3_MCP_DEBUG=1 bin/things3-mcp-stdio   # logs every AppleScript to stderr
 ```
+
+The specs use a fake `thingscli`, so they never touch Things.
 
 Layout:
 
-- `lib/things3_mcp/applescript/generator/` builds AppleScript. Records come
-  back as delimited text and `RecordParser` turns them into hashes.
-- `lib/things3_mcp/applescript/executor.rb` runs `osascript` under one lock
-  with a timeout.
-- `lib/things3_mcp/client.rb` is the Ruby API the tools call.
-- `lib/things3_mcp/tools/` holds one `MCP::Tool` per tool.
+- `lib/things3_mcp/native_server.rb` runs `thingscli mcp`, one process per
+  request.
+- `lib/things3_mcp/server.rb` picks the exposed tools and passes calls through.
 - `lib/things3_mcp/oauth/` and `lib/things3_mcp/http/` hold the HTTP server.
 
 ## License
