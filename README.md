@@ -77,6 +77,17 @@ bin/status | bin/check | bin/logs | bin/restart | bin/stop | bin/uninstall
 See [deploy/README.md](deploy/README.md) for the details, the proxy, and
 connecting Claude Code and claude.ai.
 
+### Updating a running server
+
+Merging to `main` does not deploy anything. On the Mac that runs the server,
+as the user that runs Things, from the checkout:
+
+```bash
+git pull --ff-only
+bin/restart   # installs missing Ruby and gems first
+bin/check     # makes a real call to Things through the server
+```
+
 ## Development
 
 ```bash
