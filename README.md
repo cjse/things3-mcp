@@ -1,18 +1,71 @@
-# Things3 MCP Server
+# Things 3 remote MCP
 
-Reach the MCP server that ships with Things 3 from claude.ai, the Claude mobile
-app, and other remote clients. Things' own server only talks to apps on the same
-Mac. This project runs on an always-on Mac, adds HTTP and OAuth 2.1, and passes
-tool calls through to Things.
+Use [Things 3](https://culturedcode.com/things/) from claude.ai and the Claude
+mobile app. Things for Mac has a built-in MCP server, but only apps on the same
+Mac can reach it. This project runs on a Mac that stays on, adds HTTP and OAuth
+2.1 in front of that server, and passes tool calls through to it.
 
-Built with the official [`mcp`](https://github.com/modelcontextprotocol/ruby-sdk)
-Ruby gem. Started from [things3-mcp-ruby](https://github.com/mattsafaii/things3-mcp-ruby)
-by mattsafaii.
+```
+claude.ai, Claude mobile  ->  your tunnel (HTTPS)  ->  this server  ->  Things
+```
+
+This is an unofficial project. It is not affiliated with Cultured Code, who make
+Things.
+
+## Do you need this?
+
+| You want to | Use |
+|---|---|
+| Use Things from AI apps on the same Mac | [Things' own server](https://culturedcode.com/things/support/articles/8842121/), without this project |
+| Only add to-dos when you are away from the Mac | The Things cloud MCP (beta), described on the same page |
+| Read and change to-dos from claude.ai or your phone | This project |
+
+## Quick start
+
+You need:
+
+- A Mac that stays on and logged in, with Things 3.26 or later. Things opens on
+  demand.
+- Ruby 4.0.10. If you have [mise](https://mise.jdx.dev), `bin/setup` installs it.
+- A public HTTPS URL that forwards to port 9292 on that Mac, for example with
+  Cloudflare Tunnel or Tailscale Funnel.
+
+1. On the Mac, as the user that runs Things:
+
+   ```bash
+   git clone https://github.com/cjse/things3-mcp.git ~/things3-mcp
+   cd ~/things3-mcp
+   bin/setup --public-url https://things.example.com
+   ```
+
+   This starts the server, keeps it running with launchd, and prints a login
+   password and a static token. Store both in your password manager.
+
+2. Point your tunnel at `http://localhost:9292`.
+3. In claude.ai, open Customize > Connectors > Add custom connector and enter
+   `https://things.example.com/mcp`. The sign-in page asks for the login
+   password from step 1.
+4. Ask Claude what is on your Today list.
+
+[deploy/README.md](deploy/README.md) covers the tunnel, Claude Code, and the
+commands that manage the server.
+
+## Security
+
+- Anyone with the login password or the static token can read, change, and
+  permanently delete everything in Things. Use the secrets that `bin/setup`
+  generates.
+- `DeleteItems` cannot be undone. It is marked as destructive, so clients can ask
+  before they call it, but this server does not ask. Don't choose "Always allow"
+  for it.
+- The to-dos that a client reads are sent to that AI service.
+- OAuth sign-in only accepts claude.ai and clients on your own computer, such as
+  Claude Code.
+- The server listens on `127.0.0.1` only. The tunnel handles HTTPS.
 
 ## Tools
 
-The tools, their schemas, and their results come from Things. See
-[Using AI Apps with Things](https://culturedcode.com/things/support/articles/8842121/).
+The tools, their schemas, and their results come from Things.
 
 | Tool | What it does |
 |---|---|
@@ -22,55 +75,14 @@ The tools, their schemas, and their results come from Things. See
 | `ReorderItems` | Change the order of items |
 | `DuplicateItems` | Duplicate to-dos, projects, and headings |
 | `CreateNextCopiesOfRepeatingItems` | Create the next copy of a repeating to-do or project |
-| `DeleteItems` | Delete items permanently. This cannot be undone |
-
-`DeleteItems` is marked as destructive, so clients can ask before they call it.
-This server does not ask.
+| `DeleteItems` | Delete items permanently |
 
 The other native tools are hidden, and calls to them are rejected. They control
 windows, selection, and settings on the Mac.
 
-## Requirements
+## Updating
 
-- macOS with Things 3.26 or later, and a logged-in GUI session. Things opens on
-  demand.
-- Ruby 4.0.10 (`.ruby-version`), Bundler
-
-```bash
-bundle install
-```
-
-On the Mac itself, clients can use Things' server directly:
-
-```bash
-claude mcp add things -- /Applications/Things3.app/Contents/MacOS/thingscli mcp
-```
-
-## Remote use over HTTP
-
-`bin/things3-mcp-http` runs Puma on `127.0.0.1:9292` with:
-
-- MCP Streamable HTTP at `/mcp`
-- OAuth 2.1 (PKCE, dynamic client registration, refresh token rotation) at
-  `/.well-known/*`, `/register`, `/authorize`, and `/token`, guarded by one
-  password (`MCP_LOGIN_PASSWORD`)
-- an optional static bearer token (`MCP_AUTH_TOKEN`) for Claude Code
-
-Puma never listens on a public interface. Put a reverse proxy that terminates
-TLS in front of it.
-
-```bash
-bin/setup --public-url https://things.example.com   # .env, launchd agent, first call
-bin/status | bin/check | bin/logs | bin/restart | bin/stop | bin/uninstall
-```
-
-See [deploy/README.md](deploy/README.md) for the details, the proxy, and
-connecting Claude Code and claude.ai.
-
-### Updating a running server
-
-Merging to `main` does not deploy anything. On the Mac that runs the server,
-as the user that runs Things, from the checkout:
+On the Mac that runs the server, from the checkout:
 
 ```bash
 git pull --ff-only
@@ -81,18 +93,23 @@ bin/check     # makes a real call to Things through the server
 ## Development
 
 ```bash
+bundle install
 bundle exec rspec
 ```
 
 The specs use a fake `thingscli`, so they never touch Things.
 
-Layout:
-
 - `lib/things3_mcp/native_server.rb` runs `thingscli mcp`, one process per
   request.
 - `lib/things3_mcp/server.rb` picks the exposed tools and passes calls through.
-- `lib/things3_mcp/oauth/` and `lib/things3_mcp/http/` hold the HTTP server.
+- `lib/things3_mcp/http/` serves MCP over Streamable HTTP at `/mcp`.
+- `lib/things3_mcp/oauth/` holds OAuth 2.1 with PKCE, dynamic client
+  registration, and refresh token rotation.
+
+Built with the official [`mcp`](https://github.com/modelcontextprotocol/ruby-sdk)
+Ruby gem. Started from [things3-mcp-ruby](https://github.com/mattsafaii/things3-mcp-ruby)
+by mattsafaii.
 
 ## License
 
-MIT
+[MIT](LICENSE)
