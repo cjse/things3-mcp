@@ -12,21 +12,15 @@ RSpec.describe Things3Mcp::Http::App do
                                  auth_token: 'static-token', data_dir: tmpdir)
   end
   let(:store) { Things3Mcp::Oauth::Store.new(File.join(tmpdir, 'oauth.json')) }
-  let(:executor) { FakeExecutor.new(recs(rec('a1', 'Home', ''))) }
-  let(:app) { described_class.build(config: config, store: store) }
+  let(:things) { FakeThings.new(tmpdir) }
+  let(:app) { described_class.build(config: config, store: store, native: things.native) }
   let(:redirect_uri) { 'https://claude.ai/api/mcp/auth_callback' }
   let(:verifier) { 'a' * 50 }
   let(:challenge) { Things3Mcp::Oauth::Helpers.base64url(Digest::SHA256.digest(verifier)) }
 
-  before do
-    Things3Mcp.client = Things3Mcp::Client.new(executor, Things3Mcp::DateParser.new)
-    header 'Host', 'mac.example.ts.net'
-  end
+  before { header 'Host', 'mac.example.ts.net' }
 
-  after do
-    Things3Mcp.client = nil
-    FileUtils.rm_rf(tmpdir)
-  end
+  after { FileUtils.rm_rf(tmpdir) }
 
   def register
     post '/register', JSON.generate(redirect_uris: [redirect_uri, 'https://evil.example/cb'], client_name: 'Claude'),
@@ -49,8 +43,8 @@ RSpec.describe Things3Mcp::Http::App do
     JSON.parse(last_response.body)
   end
 
-  def mcp_call(token, name = 'get_areas')
-    post '/mcp', JSON.generate(jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: name, arguments: {} }),
+  def mcp_call(token)
+    post '/mcp', JSON.generate(jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'FindItems', arguments: { title: 'Home' } }),
          'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json, text/event-stream',
          'HTTP_AUTHORIZATION' => "Bearer #{token}"
   end
@@ -152,7 +146,7 @@ RSpec.describe Things3Mcp::Http::App do
 
       mcp_call(tokens['access_token'])
       expect(last_response.status).to eq(200)
-      expect(JSON.parse(last_response.body).dig('result', 'structuredContent', 'areas', 0, 'name')).to eq('Home')
+      expect(JSON.parse(last_response.body).dig('result', 'structuredContent', 'echo', 'title')).to eq('Home')
 
       post '/token', { grant_type: 'refresh_token', refresh_token: tokens['refresh_token'], client_id: client_id }
       rotated = JSON.parse(last_response.body)
@@ -204,7 +198,7 @@ RSpec.describe Things3Mcp::Http::App do
     it 'rejects an unknown token' do
       mcp_call('static-tokeN')
       expect(last_response.status).to eq(401)
-      expect(executor.scripts).to be_empty
+      expect(things.calls).to be_empty
     end
 
     it 'rejects an unexpected Host header' do

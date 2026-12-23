@@ -4,9 +4,9 @@ This guide runs the HTTP server under launchd on a Mac that keeps Things 3
 open, and puts a TLS-terminating proxy in front of it so Claude Code, claude.ai,
 Claude Desktop, and the Claude mobile app can reach it.
 
-AppleScript needs a logged-in GUI session. A pure SSH login is not enough. Turn
-on automatic login for the user that runs Things, and keep that user logged in.
-Things opens on its own when the first AppleScript command arrives.
+Things needs a logged-in GUI session. A pure SSH login is not enough. Turn on
+automatic login for the user that runs Things, and keep that user logged in.
+Things opens on its own when the first call arrives.
 
 ## 1. Set up
 
@@ -20,8 +20,7 @@ bin/setup --public-url https://things.example.com
 
 `bin/setup` installs Ruby through mise if mise is present, installs the gems,
 writes `.env` with a fresh login password and static token, installs the
-launchd agent, starts it, and makes one `get_areas` call. That first call makes
-macOS show an Automation prompt for Things. Click Allow.
+launchd agent, starts it, and makes one call to Things.
 
 Store the two secrets it prints in your password manager. Run it again any
 time; it keeps an existing `.env`.
@@ -34,8 +33,8 @@ resource URL (`MCP_PUBLIC_URL/mcp`) derive from it. To change it later, edit
 
 | Command | What it does |
 |---|---|
-| `bin/status` | Agent, local port, public URL, Things. Exit 1 if anything is down |
-| `bin/check` | Calls `get_areas` through the server with the static token |
+| `bin/status` | Agent, local port, public URL, Things version. Exit 1 if any check fails |
+| `bin/check` | Finds the areas through the server with the static token |
 | `bin/logs` | Follows `log/http.log` |
 | `bin/restart` | After a `git pull` or an `.env` change. Installs missing Ruby and gems first |
 | `bin/stop`, `bin/start` | Unload and load the agent |

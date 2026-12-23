@@ -17,8 +17,6 @@ RSpec.describe 'tools' do
       expect(h[:outputSchema]).not_to be_nil, "#{tool.name_value} has no output schema"
       expect(h[:annotations]).to include(:readOnlyHint), "#{tool.name_value} has no annotations"
     end
-    server = Things3Mcp::Server.build
-    expect(server.tools.size).to eq(20)
   end
 
   describe Things3Mcp::Tools::GetTasksTool do
@@ -82,25 +80,6 @@ RSpec.describe 'tools' do
       response = described_class.call
       expect(response.structured_content[:tags]).to eq([{ id: 'g1', name: 'errand', parent: 'context' }, { id: 'g2', name: 'context', parent: nil }])
       expect(response.content.first[:text]).to eq("- errand (parent: context)\n- context")
-    end
-  end
-
-  describe 'server dispatch' do
-    let(:outputs) { [recs(rec('a1', 'Home', ''))] }
-
-    it 'serves tools/call through MCP::Server with structured content' do
-      server = Things3Mcp::Server.build
-      result = server.handle_json({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_areas', arguments: {} } }.to_json)
-      parsed = JSON.parse(result)
-      expect(parsed.dig('result', 'structuredContent', 'areas', 0, 'name')).to eq('Home')
-      expect(parsed.dig('result', 'isError')).to be(false)
-    end
-
-    it 'rejects missing required arguments before running AppleScript' do
-      server = Things3Mcp::Server.build
-      result = JSON.parse(server.handle_json({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_task', arguments: {} } }.to_json))
-      expect(result.dig('result', 'isError')).to be(true)
-      expect(executor.scripts).to be_empty
     end
   end
 end

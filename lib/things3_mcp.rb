@@ -6,10 +6,11 @@ require_relative 'things3_mcp/record_parser'
 require_relative 'things3_mcp/date_parser'
 require_relative 'things3_mcp/client'
 require_relative 'things3_mcp/tools'
+require_relative 'things3_mcp/native_server'
 require_relative 'things3_mcp/server'
 
 module Things3Mcp
-  VERSION = '2.0.0'
+  VERSION = '3.0.0'
 
   class << self
     # The process-wide client. Tools share it so AppleScript runs through one

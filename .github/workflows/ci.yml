@@ -17,5 +17,4 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
-      # The integration specs need a real Things app.
-      - run: bundle exec rspec --tag '~integration'
+      - run: bundle exec rspec

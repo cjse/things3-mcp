@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shows whether the agent, the local port, the public URL, and Things are up. Exit 1 if any is down.
+# Shows whether the agent, the local port, and the public URL are up, and Things is installed. Exit 1 if any check fails.
 source "$(dirname "$0")/lib.sh"
 
 failed=0
@@ -19,7 +19,7 @@ check "local $(local_url)/mcp answers 401" test "$(http_code "$(local_url)/mcp")
 if [ "$(public_url)" != "$(local_url)" ]; then
   check "public $(public_url) serves OAuth metadata" test "$(http_code "$(public_url)/.well-known/oauth-authorization-server" 10)" = 200
 fi
-check "Things is running" pgrep -xq Things3
+check "Things has an MCP server (3.26 or later)" test -x "$THINGSCLI"
 check ".env present" test -f "$ENV_FILE"
 
 if [ -f "$LOG_FILE" ]; then

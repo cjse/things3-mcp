@@ -1,0 +1,41 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Speaks MCP over stdio like Things' own server. FindItems echoes its arguments,
+# and its title argument picks a failure. Appends every tool call to <path>.calls.
+require 'json'
+
+object = { type: 'object', properties: { title: { type: 'string' } }, additionalProperties: false }
+hints = { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+TOOLS = [
+  { name: 'FindItems', description: 'Finds items.', inputSchema: object, outputSchema: { type: 'object' }, annotations: hints },
+  { name: 'DeleteItems', description: 'Deletes items.', inputSchema: object, outputSchema: { type: 'object' },
+    annotations: hints.merge(readOnlyHint: false, destructiveHint: true, someFutureHint: true) },
+  { name: 'SetSettings', description: 'Changes settings.', inputSchema: object, annotations: hints }
+].freeze
+
+def call_tool(params)
+  File.write("#{__FILE__}.calls", "#{JSON.generate(params)}\n", mode: 'a')
+  case params.dig('arguments', 'title')
+  when 'crash' then exit!(1)
+  when 'hang' then $stdin.read && exit!(0)
+  when 'reject' then { content: [{ type: 'text', text: 'Invalid arguments: from Things' }], isError: true }
+  else { content: [{ type: 'text', text: 'found' }], structuredContent: { echo: params['arguments'] } }
+  end
+end
+
+# The mcp gem starts the child without LANG.
+$stdin.set_encoding('UTF-8')
+$stdout.sync = true
+$stdin.each_line do |line|
+  request = JSON.parse(line)
+  result =
+    case request['method']
+    when 'initialize'
+      { protocolVersion: request.dig('params', 'protocolVersion'), capabilities: { tools: {} },
+        serverInfo: { name: 'Fake Things', version: '1' }, instructions: 'Instructions from Things' }
+    when 'tools/list' then { tools: TOOLS }
+    when 'tools/call' then call_tool(request['params'])
+    end
+  puts JSON.generate(jsonrpc: '2.0', id: request['id'], result: result) if request['id']
+end
