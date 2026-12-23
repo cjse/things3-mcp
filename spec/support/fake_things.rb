@@ -29,6 +29,11 @@ class FakeThings
     File.exist?(log) ? File.readlines(log).map { |line| JSON.parse(line) } : []
   end
 
+  # The executable stays the same, but no longer starts.
+  def break_startup
+    FileUtils.touch("#{@path}.broken")
+  end
+
   # Replaces the executable, as a Things update does.
   def update
     updated = "#{@path}.new"

@@ -34,7 +34,7 @@ module Things3Mcp
         instructions: description.instructions,
         tools: exposed.map { |tool| proxy_tool(tool, native) },
         configuration: MCP::Configuration.new(
-          exception_reporter: ->(exception, context) { report(exception, context) },
+          exception_reporter: ->(exception, _context) { report(exception) },
           # Things validates arguments itself, with errors written for the model.
           validate_tool_call_arguments: false
         )
@@ -61,19 +61,21 @@ module Things3Mcp
     rescue NativeServer::Unavailable => e
       failure(name, "Could not reach Things: #{e.message}. Nothing was changed.")
     rescue NativeServer::NoAnswer => e
-      failure(name, "Things did not answer: #{e.message}. If this call makes changes, they may already be " \
+      failure(name, "No answer from Things: #{e.message}. If this call makes changes, they may already be " \
                     'applied. Check before you try again.')
     rescue MCP::Client::ServerError => e
-      failure(name, e.message)
+      failure(name, e.message, log: "JSON-RPC error #{e.code}")
     end
 
-    def failure(name, message)
-      $stderr.puts "[things3-mcp] #{name}: #{message}"
+    def failure(name, message, log: message)
+      $stderr.puts "[things3-mcp] #{name}: #{log}"
       MCP::Tool::Response.new([{ type: 'text', text: message }], error: true)
     end
 
-    def report(exception, context)
-      $stderr.puts "[things3-mcp] #{exception.class}: #{exception.message} #{context.inspect}"
+    # The context that the gem reports holds the whole request, so to-do titles
+    # and notes. Keep it out of the log.
+    def report(exception)
+      $stderr.puts "[things3-mcp] #{exception.class}: #{exception.message}"
       $stderr.puts exception.backtrace.first(5).join("\n") if exception.backtrace
     end
   end

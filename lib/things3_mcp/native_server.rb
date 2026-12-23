@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mcp'
+require 'timeout'
 
 module Things3Mcp
   # Things' own MCP server. Every request gets a child process of its own.
@@ -13,7 +14,7 @@ module Things3Mcp
     # Raised before a call is sent, so nothing in Things has changed.
     class Unavailable < StandardError; end
 
-    # Raised after a call is sent, so its changes may already be applied.
+    # Raised once a call may have been sent, so its changes may already be applied.
     class NoAnswer < StandardError; end
 
     Description = Data.define(:instructions, :tools)
@@ -33,32 +34,35 @@ module Things3Mcp
 
     def describe
       session { |client| Description.new(instructions: client.instructions, tools: client.tools) }
-    rescue NoAnswer => e
+    rescue NoAnswer, MCP::Client::ServerError => e
       raise Unavailable, e.message
     end
 
-    # Returns the `result` of the tools/call response as Things sent it.
+    # Returns the `result` of the tools/call response as Things sent it. Raises
+    # MCP::Client::ServerError when Things answers with a JSON-RPC error.
     def call_tool(name, arguments)
-      session { |client| client.call_tool(name: name, arguments: arguments) }.fetch('result')
+      session { |client| client.call_tool(name: name, arguments: arguments).fetch('result') }
     end
 
     private
 
+    # The time limit covers the handshake and the call together. The client's own
+    # read timeout starts again with every line, and does not stop a partial one.
     def session
-      transport = MCP::Client::Stdio.new(command: @executable, args: @args, read_timeout: @timeout)
+      transport = MCP::Client::Stdio.new(command: @executable, args: @args)
       client = MCP::Client.new(transport: transport)
-      connect(client)
-      yield client
-    rescue MCP::Client::RequestHandlerError => e
-      raise NoAnswer, e.message
+      connected = false
+      Timeout.timeout(@timeout, nil, "timed out after #{@timeout} seconds") do
+        client.connect(client_info: { name: 'things3-mcp', version: VERSION }, mode: :legacy)
+        connected = true
+        yield client
+      end
+    rescue MCP::Client::ServerError
+      raise
+    rescue StandardError => e
+      raise connected ? NoAnswer : Unavailable, e.message
     ensure
       transport.close
-    end
-
-    def connect(client)
-      client.connect(client_info: { name: 'things3-mcp', version: VERSION })
-    rescue MCP::Client::RequestHandlerError => e
-      raise Unavailable, e.message
     end
   end
 end

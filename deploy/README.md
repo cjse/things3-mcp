@@ -33,7 +33,7 @@ resource URL (`MCP_PUBLIC_URL/mcp`) derive from it. To change it later, edit
 
 | Command | What it does |
 |---|---|
-| `bin/status` | Agent, local port, public URL, Things version. Exit 1 if any check fails |
+| `bin/status` | Agent, local port, public URL, and whether Things has an MCP server. Exit 1 if any check fails |
 | `bin/check` | Finds the areas through the server with the static token |
 | `bin/logs` | Follows `log/http.log` |
 | `bin/restart` | After a `git pull` or an `.env` change. Installs missing Ruby and gems first |

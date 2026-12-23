@@ -2,7 +2,8 @@
 # frozen_string_literal: true
 
 # Speaks MCP over stdio like Things' own server. FindItems echoes its arguments,
-# and its title argument picks a failure. Appends every tool call to <path>.calls.
+# and its title argument picks a failure. Appends every tool call to <path>.calls,
+# and exits at once while <path>.broken exists.
 require 'json'
 
 object = { type: 'object', properties: { title: { type: 'string' } }, additionalProperties: false }
@@ -15,10 +16,11 @@ TOOLS = [
 ].freeze
 
 def call_tool(params)
-  File.write("#{__FILE__}.calls", "#{JSON.generate(params)}\n", mode: 'a')
+  File.write("#{__FILE__}.calls", "#{JSON.generate(params.merge(pid: Process.pid))}\n", mode: 'a')
   case params.dig('arguments', 'title')
   when 'crash' then exit!(1)
-  when 'hang' then $stdin.read && exit!(0)
+  when 'stall' then $stdout.write('{') && sleep(20)
+  when 'no result' then nil
   when 'reject' then { content: [{ type: 'text', text: 'Invalid arguments: from Things' }], isError: true }
   else { content: [{ type: 'text', text: 'found' }], structuredContent: { echo: params['arguments'] } }
   end
@@ -27,6 +29,8 @@ end
 # The mcp gem starts the child without LANG.
 $stdin.set_encoding('UTF-8')
 $stdout.sync = true
+exit!(1) if File.exist?("#{__FILE__}.broken")
+
 $stdin.each_line do |line|
   request = JSON.parse(line)
   result =
@@ -37,5 +41,5 @@ $stdin.each_line do |line|
     when 'tools/list' then { tools: TOOLS }
     when 'tools/call' then call_tool(request['params'])
     end
-  puts JSON.generate(jsonrpc: '2.0', id: request['id'], result: result) if request['id']
+  puts JSON.generate({ jsonrpc: '2.0', id: request['id'], result: result }.compact) if request['id']
 end

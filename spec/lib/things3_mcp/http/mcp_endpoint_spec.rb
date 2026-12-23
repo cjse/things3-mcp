@@ -61,34 +61,63 @@ RSpec.describe Things3Mcp::Http::McpEndpoint do
   end
 
   it 'answers concurrent calls with their own results' do
-    server = Things3Mcp::Server.build(things.native)
+    endpoint = app
     echoes = Array.new(4) do |n|
       Thread.new do
-        request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'FindItems', arguments: { n: n } } }
-        JSON.parse(server.handle_json(JSON.generate(request))).dig('result', 'structuredContent', 'echo', 'n')
+        body = JSON.generate(jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'FindItems', arguments: { n: n } })
+        response = Rack::MockRequest.new(endpoint).post(
+          '/', 'HTTP_HOST' => 'mac.example.ts.net', 'CONTENT_TYPE' => 'application/json',
+               'HTTP_ACCEPT' => 'application/json, text/event-stream', input: body
+        )
+        JSON.parse(response.body).dig('result', 'structuredContent', 'echo', 'n')
       end
     end
     expect(echoes.map(&:value)).to eq([0, 1, 2, 3])
   end
 
   describe 'when Things fails' do
-    before { allow($stderr).to receive(:puts) }
+    let(:log) { StringIO.new }
+
+    around do |example|
+      original = $stderr
+      $stderr = log
+      example.run
+    ensure
+      $stderr = original
+    end
+
+    def error_text(result)
+      expect(result).to include('isError' => true)
+      result.dig('content', 0, 'text')
+    end
 
     it 'warns that a change may be applied after a crash, does not retry, and serves the next call' do
-      result = call_tool('FindItems', { title: 'crash' })['result']
-      expect(result).to include('isError' => true)
-      expect(result.dig('content', 0, 'text')).to include('may already be applied')
+      expect(error_text(call_tool('FindItems', { title: 'crash' })['result'])).to include('may already be applied')
       expect(things.calls.size).to eq(1)
 
       expect(call_tool('FindItems')['result']).to include('isError' => false)
     end
 
+    it 'warns that a change may be applied when the answer has no result' do
+      expect(error_text(call_tool('FindItems', { title: 'no result' })['result'])).to include('may already be applied')
+    end
+
+    it 'says that nothing changed when the call was never sent' do
+      listed_tools
+      things.break_startup
+      expect(error_text(call_tool('FindItems')['result'])).to include('Nothing was changed')
+      expect(things.calls).to be_empty
+    end
+
     context 'with a short timeout' do
       let(:timeout) { 1 }
 
-      it 'stops waiting for a call that hangs' do
-        expect(call_tool('FindItems', { title: 'hang' }).dig('result', 'content', 0, 'text')).to include('Timed out')
-        expect(things.calls.size).to eq(1)
+      it 'stops a call that stalls halfway through its answer, and its process' do
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        text = error_text(call_tool('FindItems', { title: 'stall' })['result'])
+        expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+        expect(text).to include('timed out').and include('may already be applied')
+        expect { Process.kill(0, things.calls.first['pid']) }.to raise_error(Errno::ESRCH)
       end
     end
 
@@ -99,6 +128,21 @@ RSpec.describe Things3Mcp::Http::McpEndpoint do
 
       things.install
       expect(listed_tools).to include('FindItems')
+    end
+
+    it 'answers 503 when Things cannot list its tools' do
+      things.update do |source|
+        source.sub('result: result }', "result: result, error: ({ code: -32603, message: 'broken' } if result&.key?(:tools)) }")
+      end
+      expect(rpc('tools/list')['error']['message']).to include('Could not reach Things')
+      expect(last_response.status).to eq(503)
+    end
+
+    it 'keeps arguments out of the log' do
+      call_tool('add_task', { title: 'private title' })
+      call_tool('FindItems', { title: 'crash', notes: 'private notes' })
+      expect(log.string).to include('add_task').and include('FindItems')
+      expect(log.string).not_to include('private')
     end
   end
 
