@@ -21,17 +21,11 @@ done
 
 cd "$ROOT"
 
-say "Checking Things and Ruby"
+say "Checking Things"
 [ -d /Applications/Things3.app ] || echo "warning: /Applications/Things3.app not found; the server starts but every tool call fails"
-if command -v mise &>/dev/null; then
-  mise install --quiet
-fi
-want="$(cat .ruby-version)"
-have="$(ruby -e 'print RUBY_VERSION' 2>/dev/null || true)"
-[ "$have" = "$want" ] || die "need Ruby $want, found '${have:-none}'. Install it with mise or rbenv, then rerun."
 
-say "Installing gems"
-bundle check >/dev/null 2>&1 || bundle install --quiet
+say "Installing Ruby and gems"
+install_dependencies
 
 if [ -f "$ENV_FILE" ]; then
   say ".env exists, keeping it"

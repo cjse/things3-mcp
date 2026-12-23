@@ -37,7 +37,7 @@ resource URL (`MCP_PUBLIC_URL/mcp`) derive from it. To change it later, edit
 | `bin/status` | Agent, local port, public URL, Things. Exit 1 if anything is down |
 | `bin/check` | Calls `get_areas` through the server with the static token |
 | `bin/logs` | Follows `log/http.log` |
-| `bin/restart` | After a `git pull` or an `.env` change |
+| `bin/restart` | After a `git pull` or an `.env` change. Installs missing Ruby and gems first |
 | `bin/stop`, `bin/start` | Unload and load the agent |
 | `bin/uninstall` | Removes the agent. `--purge` also deletes `.env`, `data/`, and `log/` |
 

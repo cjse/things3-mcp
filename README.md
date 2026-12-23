@@ -42,7 +42,7 @@ Dates accept natural language ("tomorrow", "next friday", "in 2 weeks") or
 ## Requirements
 
 - macOS with Things 3
-- Ruby 3.4.4 (`.ruby-version`), Bundler
+- Ruby 4.0.10 (`.ruby-version`), Bundler
 
 ```bash
 bundle install
