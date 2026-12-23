@@ -23,10 +23,7 @@ module Things3Mcp
       private
 
       def bearer(env)
-        header = env['HTTP_AUTHORIZATION'].to_s
-        return nil unless header.start_with?('Bearer ')
-
-        header.delete_prefix('Bearer ').strip
+        env['HTTP_AUTHORIZATION'].to_s[/\ABearer +(\S+)\s*\z/i, 1]
       end
 
       def static_ok?(token)

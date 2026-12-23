@@ -18,6 +18,16 @@ say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 env_get() { { grep -E "^$1=" "$ENV_FILE" 2>/dev/null || true; } | head -1 | cut -d= -f2-; }
+env_set() {
+  VALUE="$2" ruby -e '
+    path, key = ARGV
+    line = "#{key}=#{ENV.fetch("VALUE")}"
+    text = File.read(path)
+    text.sub!(/^#{key}=.*$/) { line } || text.concat("\n", line, "\n")
+    File.write(path, text)
+  ' "$ENV_FILE" "$1"
+}
+new_secret() { openssl rand -base64 32; }
 port() { local p; p="$(env_get PORT)"; echo "${p:-9292}"; }
 public_url() { local u; u="$(env_get MCP_PUBLIC_URL)"; echo "${u:-http://127.0.0.1:$(port)}"; }
 local_url() { echo "http://127.0.0.1:$(port)"; }
@@ -45,6 +55,19 @@ install_dependencies() {
   have="$(ruby -e 'print RUBY_VERSION' 2>/dev/null || true)"
   [ "$have" = "$want" ] || die "need Ruby $want, found '${have:-none}'. Install it with mise or rbenv, then rerun."
   bundle check >/dev/null 2>&1 || bundle install --quiet
+}
+
+# Stops here, with the reason, if the server would refuse to start.
+check_config() {
+  bundle exec ruby -Ilib -e '
+    require "dotenv/load"
+    require "things3_mcp/http/config"
+    begin
+      Things3Mcp::Http::Config.from_env
+    rescue ArgumentError => e
+      abort "error: #{e.message}"
+    end
+  '
 }
 
 write_plist() {

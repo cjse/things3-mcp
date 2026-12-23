@@ -3,6 +3,8 @@
 source "$(dirname "$0")/lib.sh"
 
 [ -f "$ENV_FILE" ] || die "no .env. Run bin/setup first."
+cd "$ROOT"
+check_config
 [ -f "$PLIST" ] || write_plist
 
 if agent_loaded; then

@@ -6,6 +6,9 @@ module Things3Mcp
   module Http
     # Settings for the HTTP server, read from the environment.
     class Config
+      LOOPBACK_HOSTS = %w[localhost 127.0.0.1 [::1]].freeze
+      MIN_SECRET_LENGTH = 16
+
       attr_reader :public_url, :login_password, :auth_token, :data_dir
 
       def self.from_env(env = ENV)
@@ -22,8 +25,11 @@ module Things3Mcp
         @login_password = blank?(login_password) ? nil : login_password
         @auth_token = blank?(auth_token) ? nil : auth_token
         @data_dir = data_dir
-        raise ArgumentError, 'MCP_PUBLIC_URL must be an http(s) URL' unless @public_url.match?(%r{\Ahttps?://})
+        check_public_url
         raise ArgumentError, 'MCP_LOGIN_PASSWORD is required' if @login_password.nil?
+
+        check_secret('MCP_LOGIN_PASSWORD', @login_password)
+        check_secret('MCP_AUTH_TOKEN', @auth_token) if @auth_token
       end
 
       def host
@@ -34,6 +40,19 @@ module Things3Mcp
       def resource_metadata_url = "#{public_url}/.well-known/oauth-protected-resource"
 
       private
+
+      def check_public_url
+        return if public_url.start_with?('https://')
+        return if public_url.start_with?('http://') && LOOPBACK_HOSTS.include?(host)
+
+        raise ArgumentError, 'MCP_PUBLIC_URL must start with https://. Plain http only works for localhost.'
+      end
+
+      def check_secret(name, value)
+        return if value.length >= MIN_SECRET_LENGTH
+
+        raise ArgumentError, "#{name} must have at least #{MIN_SECRET_LENGTH} characters. Generate one with: openssl rand -base64 32"
+      end
 
       def blank?(value)
         value.nil? || value.to_s.strip.empty?

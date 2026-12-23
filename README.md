@@ -54,7 +54,8 @@ commands that manage the server.
 
 - Anyone with the login password or the static token can read, change, and
   permanently delete everything in Things. Use the secrets that `bin/setup`
-  generates.
+  generates. If a secret or a signed-in device is lost, run `bin/rotate-secrets`
+  to replace both and sign out every client.
 - `DeleteItems` cannot be undone. It is marked as destructive, so clients can ask
   before they call it, but this server does not ask. Don't choose "Always allow"
   for it.
