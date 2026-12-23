@@ -33,6 +33,17 @@ wait_for_server() {
   return 1
 }
 
+install_dependencies() {
+  local want have
+  if command -v mise &>/dev/null; then
+    mise install --quiet
+  fi
+  want="$(cat .ruby-version)"
+  have="$(ruby -e 'print RUBY_VERSION' 2>/dev/null || true)"
+  [ "$have" = "$want" ] || die "need Ruby $want, found '${have:-none}'. Install it with mise or rbenv, then rerun."
+  bundle check >/dev/null 2>&1 || bundle install --quiet
+}
+
 write_plist() {
   mkdir -p "$(dirname "$PLIST")" "$ROOT/log"
   sed "s#/Users/YOU/things3-mcp#$ROOT#g; s#/Users/YOU#$HOME#g" "$ROOT/deploy/$LABEL.plist" > "$PLIST"
