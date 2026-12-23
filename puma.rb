@@ -8,3 +8,5 @@ bind "tcp://127.0.0.1:#{ENV.fetch('PORT', '9292')}"
 workers 0
 threads 1, 4
 environment ENV.fetch('RACK_ENV', 'production')
+# The same limit as the mcp gem has for one MCP request.
+http_content_length_limit 4 * 1024 * 1024

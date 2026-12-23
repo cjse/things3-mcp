@@ -38,6 +38,7 @@ resource URL (`MCP_PUBLIC_URL/mcp`) derive from it. To change it later, edit
 | `bin/logs` | Follows `log/http.log` |
 | `bin/restart` | After a `git pull` or an `.env` change. Installs missing Ruby and gems first |
 | `bin/stop`, `bin/start` | Unload and load the agent |
+| `bin/rotate-secrets` | Replaces the login password and the static token, and signs out every client |
 | `bin/uninstall` | Removes the agent. `--purge` also deletes `.env`, `data/`, and `log/` |
 
 ## 3. Put a TLS proxy in front
@@ -75,7 +76,16 @@ connect, a small page asks for `MCP_LOGIN_PASSWORD`.
 ## What is exposed
 
 - `/.well-known/*`, `/register`, `/authorize`, `/token`: the OAuth endpoints.
+  Anyone can reach them. After 10 wrong passwords in a minute, sign-in stops for
+  up to a minute. Clients that are already signed in keep working.
 - `/mcp`: the MCP endpoint. Every request needs a valid OAuth access token or
   the static token. No data path is reachable without a token.
-- `data/oauth.json` holds registered clients and SHA-256 hashes of tokens. Back
-  it up with the Mac if you want connections to survive a rebuild.
+- `data/oauth.json` holds clients that someone signed in with, SHA-256 hashes of
+  tokens, and a salted hash of the login password. Back it up with the Mac if you
+  want connections to survive a rebuild.
+
+## If a secret or a device is lost
+
+Run `bin/rotate-secrets`. It ends every session, so each client has to connect
+again. A login password that you change by hand in `.env` does the same after
+`bin/restart`. A changed static token only affects the clients that use it.

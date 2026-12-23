@@ -37,8 +37,8 @@ else
     url="${url:-http://127.0.0.1:9292}"
   fi
   url="${url%/}"
-  password="$(openssl rand -base64 32)"
-  token="$(openssl rand -base64 32)"
+  password="$(new_secret)"
+  token="$(new_secret)"
   (umask 077; cat > "$ENV_FILE" <<EOF
 MCP_PUBLIC_URL=$url
 MCP_LOGIN_PASSWORD=$password
@@ -76,5 +76,5 @@ Connect clients to $(public_url)/mcp:
   claude mcp add --transport http things $(public_url)/mcp --header "Authorization: Bearer \$MCP_AUTH_TOKEN"
   claude.ai: Customize > Connectors > Add custom connector
 
-Other commands: bin/status, bin/logs, bin/restart, bin/stop, bin/uninstall
+Other commands: bin/status, bin/logs, bin/restart, bin/stop, bin/rotate-secrets, bin/uninstall
 EOF
