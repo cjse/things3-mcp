@@ -47,7 +47,8 @@ forwards to that port works. Two that need no open router port:
 
 - Cloudflare Tunnel: `cloudflared tunnel --url http://localhost:9292` for a
   quick test, or a named tunnel with an ingress rule for your hostname. Works
-  behind CGNAT.
+  behind CGNAT. A quick tunnel gets a new URL every time it starts, so set
+  `MCP_PUBLIC_URL` in `.env` to that URL and run `bin/restart`.
 - Tailscale Funnel: `tailscale funnel --bg 9292`. The public URL is
   `https://<machine>.<tailnet>.ts.net`.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Starts the HTTP server (OAuth + Streamable HTTP MCP) under Puma.
-set -euo pipefail
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/lib.sh"
+
+cd "$ROOT"
 exec bundle exec puma -C puma.rb config.ru

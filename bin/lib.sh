@@ -11,6 +11,8 @@ THINGSCLI="/Applications/Things3.app/Contents/MacOS/thingscli"
 
 # The agent and these scripts find Ruby the same way: version-manager shims first.
 export PATH="$HOME/.local/share/mise/shims:$HOME/.rbenv/shims:/opt/homebrew/bin:/usr/local/bin:$PATH"
+# mise ignores .ruby-version unless this is set.
+export MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS=ruby
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
